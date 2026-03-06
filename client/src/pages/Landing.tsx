@@ -1,8 +1,8 @@
 import { useFirebaseAuth } from "@/hooks/useFirebaseAuth";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { Input } from "@/components/ui/input";
+import { ChevronLeft, ChevronRight, Loader2, Eye, EyeOff } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 const testimonials = [
@@ -32,13 +32,37 @@ const testimonials = [
   },
 ];
 
-export default function Landing() {
-  const { isAuthenticated, loading: authLoading, signInWithGoogle } = useFirebaseAuth();
-  const [location, navigate] = useLocation();
-  const [isLoading, setIsLoading] = useState(false);
-  const [currentTestimonial, setCurrentTestimonial] = useState(0);
+function getFirebaseErrorMessage(code: string): string {
+  switch (code) {
+    case "auth/email-already-in-use":
+      return "An account with this email already exists. Try signing in instead.";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    case "auth/user-not-found":
+      return "No account found with this email. Try signing up instead.";
+    case "auth/wrong-password":
+      return "Incorrect password. Please try again.";
+    case "auth/invalid-credential":
+      return "Invalid email or password. Please try again.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Please wait a moment and try again.";
+    default:
+      return "Something went wrong. Please try again.";
+  }
+}
 
-  // Redirection is now handled in App.tsx to account for onboarding status
+export default function Landing() {
+  const { isAuthenticated, loading: authLoading, signInWithGoogle, signUpWithEmail, signInWithEmail } = useFirebaseAuth();
+  const [isLoading, setIsLoading] = useState(false);
+  const [isEmailLoading, setIsEmailLoading] = useState(false);
+  const [currentTestimonial, setCurrentTestimonial] = useState(0);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   // Show loading state while checking authentication
   if (authLoading) {
@@ -49,7 +73,7 @@ export default function Landing() {
     );
   }
 
-  const handleSignup = async () => {
+  const handleGoogleSignup = async () => {
     setIsLoading(true);
     try {
       await signInWithGoogle();
@@ -59,6 +83,41 @@ export default function Landing() {
       toast.error("Failed to sign in. Please try again.");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!email.trim() || !password.trim()) {
+      toast.error("Please fill in all fields.");
+      return;
+    }
+
+    if (authMode === "signup" && password !== confirmPassword) {
+      toast.error("Passwords don't match.");
+      return;
+    }
+
+    if (authMode === "signup" && password.length < 6) {
+      toast.error("Password must be at least 6 characters.");
+      return;
+    }
+
+    setIsEmailLoading(true);
+    try {
+      if (authMode === "signup") {
+        await signUpWithEmail(email, password);
+        toast.success("Account created! Check your email for a verification link.");
+      } else {
+        await signInWithEmail(email, password);
+        toast.success("Welcome back!");
+      }
+    } catch (error: any) {
+      const code = error?.code || "";
+      toast.error(getFirebaseErrorMessage(code));
+    } finally {
+      setIsEmailLoading(false);
     }
   };
 
@@ -107,11 +166,102 @@ export default function Landing() {
             </p>
 
             {/* CTA Section */}
-            <div className="space-y-4 pt-4">
+            <div className="space-y-4 pt-4 max-w-md mx-auto">
+              {/* Email Sign Up / Sign In Form */}
+              <form onSubmit={handleEmailSubmit} className="space-y-3">
+                <Input
+                  type="email"
+                  placeholder="Email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12 bg-gray-900/60 border-gray-700 text-white placeholder:text-gray-500 rounded-lg"
+                  required
+                />
+                <div className="relative">
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-12 bg-gray-900/60 border-gray-700 text-white placeholder:text-gray-500 rounded-lg pr-10"
+                    required
+                    minLength={6}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {authMode === "signup" && (
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Confirm password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="h-12 bg-gray-900/60 border-gray-700 text-white placeholder:text-gray-500 rounded-lg"
+                    required
+                    minLength={6}
+                  />
+                )}
+                <Button
+                  type="submit"
+                  disabled={isEmailLoading}
+                  className="w-full h-12 bg-orange-500 hover:bg-orange-600 text-white text-lg font-bold rounded-lg transition-all duration-200"
+                >
+                  {isEmailLoading ? (
+                    <>
+                      <Loader2 className="animate-spin mr-2 w-5 h-5" />
+                      {authMode === "signup" ? "Creating account..." : "Signing in..."}
+                    </>
+                  ) : authMode === "signup" ? (
+                    "Sign up with Email"
+                  ) : (
+                    "Sign in with Email"
+                  )}
+                </Button>
+              </form>
+
+              {/* Toggle auth mode */}
+              <p className="text-gray-400 text-sm">
+                {authMode === "signup" ? (
+                  <>
+                    Already have an account?{" "}
+                    <button
+                      onClick={() => { setAuthMode("signin"); setConfirmPassword(""); }}
+                      className="text-orange-400 hover:text-orange-300 font-medium transition-colors"
+                    >
+                      Sign in
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Don't have an account?{" "}
+                    <button
+                      onClick={() => setAuthMode("signup")}
+                      className="text-orange-400 hover:text-orange-300 font-medium transition-colors"
+                    >
+                      Sign up
+                    </button>
+                  </>
+                )}
+              </p>
+
+              {/* Divider */}
+              <div className="flex items-center gap-3">
+                <div className="flex-1 h-px bg-gray-700"></div>
+                <span className="text-gray-500 text-sm">or</span>
+                <div className="flex-1 h-px bg-gray-700"></div>
+              </div>
+
+              {/* Google Sign In */}
               <Button
-                onClick={handleSignup}
+                onClick={handleGoogleSignup}
                 disabled={isLoading}
-                className="w-full md:w-96 h-14 bg-orange-500 hover:bg-orange-600 text-white text-lg font-bold rounded-lg transition-all duration-200"
+                variant="outline"
+                className="w-full h-12 border-gray-700 text-gray-300 hover:bg-gray-800 rounded-lg font-medium"
               >
                 {isLoading ? (
                   <>
@@ -138,10 +288,11 @@ export default function Landing() {
                         d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                       />
                     </svg>
-                    Sign in with Google
+                    Continue with Google
                   </>
                 )}
               </Button>
+
               <p className="text-gray-400 text-sm font-light">
                 No credit card required. Cancel anytime.
               </p>

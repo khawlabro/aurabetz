@@ -30,3 +30,10 @@ IMPORTANT NOTES:
 - Never commit actual values to Git
 - Keep your Firebase API key secure (though it's safe to expose in client-side code)
 - After deployment, add your Netlify domain to Firebase Authorized domains
+
+EMAIL/PASSWORD AUTHENTICATION SETUP:
+1. Go to Firebase Console → Authentication → Sign-in method
+2. Click "Add new provider"
+3. Enable "Email/Password"
+4. Save the changes
+5. Users who sign up with email will receive a verification email before they can access the app

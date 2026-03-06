@@ -8,6 +8,7 @@ import Landing from "./pages/Landing";
 import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Onboarding from "./pages/Onboarding";
+import VerifyEmail from "./pages/VerifyEmail";
 import { useEffect } from "react";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
 import { upsertUser, getUserProfile } from "./lib/firestore";
@@ -21,6 +22,7 @@ function Router() {
       <Route path={"/onboarding"} component={Onboarding} />
       <Route path={"/dashboard"} component={Dashboard} />
       <Route path={"/profile"} component={Profile} />
+      <Route path={"/verify-email"} component={VerifyEmail} />
       <Route path={"/404"} component={NotFound} />
       <Route component={NotFound} />
     </Switch>
@@ -34,6 +36,17 @@ function App() {
   useEffect(() => {
     const handleUserFlow = async () => {
       if (user && !loading) {
+        // If email user hasn't verified their email, redirect to verification page
+        // Google sign-in users are always considered verified
+        if (!user.emailVerified && user.email) {
+          // Check if user signed in via Google (they have a photoURL from Google or displayName)
+          // Google users always have emailVerified = true, so if it's false, it's an email/password user
+          if (location !== "/verify-email") {
+            navigate("/verify-email");
+          }
+          return;
+        }
+
         try {
           await upsertUser(user.id, {
             id: user.id,
@@ -44,8 +57,8 @@ function App() {
           });
 
           const profile = await getUserProfile(user.id);
-          const isAtEntry = location === "/" || location === "/preview-landing";
-          
+          const isAtEntry = location === "/" || location === "/preview-landing" || location === "/verify-email";
+
           if (isAtEntry) {
             if (!profile?.preferredSports && !profile?.wantsAllPicks) {
               navigate("/onboarding");
