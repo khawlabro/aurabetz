@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
-import { 
+import { useEffect, useState, useCallback } from 'react';
+import {
   User as FirebaseUser,
   onAuthStateChanged,
   signInWithPopup,
-  signOut as firebaseSignOut
+  signOut as firebaseSignOut,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
 } from 'firebase/auth';
 import { auth, googleProvider } from '@/lib/firebase';
 
@@ -12,6 +15,7 @@ export interface AuthUser {
   email: string | null;
   name: string | null;
   photoURL: string | null;
+  emailVerified: boolean;
 }
 
 export function useFirebaseAuth() {
@@ -19,15 +23,18 @@ export function useFirebaseAuth() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  const mapFirebaseUser = (firebaseUser: FirebaseUser): AuthUser => ({
+    id: firebaseUser.uid,
+    email: firebaseUser.email,
+    name: firebaseUser.displayName,
+    photoURL: firebaseUser.photoURL,
+    emailVerified: firebaseUser.emailVerified,
+  });
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
       if (firebaseUser) {
-        setUser({
-          id: firebaseUser.uid,
-          email: firebaseUser.email,
-          name: firebaseUser.displayName,
-          photoURL: firebaseUser.photoURL,
-        });
+        setUser(mapFirebaseUser(firebaseUser));
       } else {
         setUser(null);
       }
@@ -53,6 +60,58 @@ export function useFirebaseAuth() {
     }
   };
 
+  const signUpWithEmail = async (email: string, password: string) => {
+    try {
+      setError(null);
+      const result = await createUserWithEmailAndPassword(auth, email, password);
+      await sendEmailVerification(result.user);
+      return result.user;
+    } catch (err) {
+      console.error('Email sign-up error:', err);
+      setError(err as Error);
+      throw err;
+    }
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    try {
+      setError(null);
+      const result = await signInWithEmailAndPassword(auth, email, password);
+      return result.user;
+    } catch (err) {
+      console.error('Email sign-in error:', err);
+      setError(err as Error);
+      throw err;
+    }
+  };
+
+  const resendVerificationEmail = async () => {
+    try {
+      setError(null);
+      if (auth.currentUser) {
+        await sendEmailVerification(auth.currentUser);
+      }
+    } catch (err) {
+      console.error('Resend verification error:', err);
+      setError(err as Error);
+      throw err;
+    }
+  };
+
+  const reloadUser = useCallback(async () => {
+    try {
+      if (auth.currentUser) {
+        await auth.currentUser.reload();
+        setUser(mapFirebaseUser(auth.currentUser));
+        return auth.currentUser.emailVerified;
+      }
+      return false;
+    } catch (err) {
+      console.error('Reload user error:', err);
+      return false;
+    }
+  }, []);
+
   const signOut = async () => {
     try {
       setError(null);
@@ -70,6 +129,10 @@ export function useFirebaseAuth() {
     error,
     isAuthenticated: !!user,
     signInWithGoogle,
+    signUpWithEmail,
+    signInWithEmail,
+    resendVerificationEmail,
+    reloadUser,
     signOut,
   };
 }
